@@ -1,0 +1,321 @@
+--[[
+    MM2 of The Monsters - Unified Mobile Mod Menu (nhatanh Dev)
+    Cập nhật Auto Farm Xu:
+    - Đã xóa hoàn toàn tự động vào trận (RequestJoinRound).
+    - Đã xóa hoàn toàn tự động hồi sinh (UseLifeRevive).
+    - Hút xu từ xa: nhân vật đứng yên, quét BasePart tên coin/xu/pickup
+      trong phạm vi 450 studs, ép Anchored=false, CanCollide=false và kéo
+      CFrame về thẳng vị trí nhân vật mỗi frame để kích hoạt ăn xu.
+    - Các chức năng khác giữ nguyên: Tốc độ, Nhảy cao, Bay, Xuyên tường,
+      Tàng hình, ESP, FullBright.
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local RS = game:GetService("ReplicatedStorage")
+local WS = game:GetService("Workspace")
+local Lighting = game:GetService("Lighting")
+local LP = Players.LocalPlayer
+local PG = LP:WaitForChild("PlayerGui")
+
+-- Xóa GUI cũ
+for _, g in ipairs(PG:GetChildren()) do
+    if g.Name:find("nhatanh") then g:Destroy() end
+end
+
+-- Gom toàn bộ RemoteEvent
+local M = {}
+for _, v in ipairs(RS:GetDescendants()) do
+    if v:IsA("RemoteEvent") then M[v.Name] = v end
+end
+for _, v in ipairs(WS:GetDescendants()) do
+    if v:IsA("RemoteEvent") then M[v.Name] = v end
+end
+
+local function F(name, ...)
+    local r = M[name]
+    if r then pcall(function() r:FireServer(...) end) end
+end
+
+-- Tạo GUI 1 khối
+local sg = Instance.new("ScreenGui")
+sg.Name = "nhatanh_Unified"
+sg.ResetOnSpawn = false
+sg.DisplayOrder = 999
+sg.Parent = PG
+
+local btnToggle = Instance.new("TextButton")
+btnToggle.Size = UDim2.new(0, 85, 0, 26)
+btnToggle.Position = UDim2.new(0, 8, 0, 35)
+btnToggle.BackgroundColor3 = Color3.fromRGB(180, 0, 0)
+btnToggle.Text = "MENU ON"
+btnToggle.TextColor3 = Color3.new(1, 1, 1)
+btnToggle.Font = Enum.Font.GothamBold
+btnToggle.TextSize = 11
+btnToggle.Parent = sg
+Instance.new("UICorner", btnToggle).CornerRadius = UDim.new(0, 6)
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 145, 0, 365)
+frame.Position = UDim2.new(0, 8, 0, 65)
+frame.BackgroundColor3 = Color3.fromRGB(15, 15, 22)
+frame.BackgroundTransparency = 0.08
+frame.Active = true
+frame.Draggable = true
+frame.Parent = sg
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 8)
+
+local scroll = Instance.new("ScrollingFrame")
+scroll.Size = UDim2.new(1, -6, 1, -28)
+scroll.Position = UDim2.new(0, 3, 0, 26)
+scroll.BackgroundTransparency = 1
+scroll.BorderSizePixel = 0
+scroll.ScrollBarThickness = 2
+scroll.CanvasSize = UDim2.new(0, 0, 0, 560)
+scroll.Parent = frame
+Instance.new("UIListLayout", scroll).Padding = UDim.new(0, 3)
+
+btnToggle.MouseButton1Click:Connect(function()
+    frame.Visible = not frame.Visible
+    btnToggle.Text = frame.Visible and "MENU ON" or "MENU OFF"
+end)
+
+local S = {
+    sp = false, jm = false, fl = false, nc = false,
+    gh = false, fm = false, es = false, lg = false,
+    up = false, dn = false
+}
+
+local function makeToggle(text, key)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -4, 0, 22)
+    b.BackgroundColor3 = Color3.fromRGB(40, 40, 54)
+    b.Text = text .. " OFF"
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 9
+    b.Parent = scroll
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 5)
+    b.MouseButton1Click:Connect(function()
+        S[key] = not S[key]
+        b.Text = text .. (S[key] and " ON" or " OFF")
+        b.BackgroundColor3 = S[key] and Color3.fromRGB(0, 145, 65) or Color3.fromRGB(40, 40, 54)
+        if key == "gh" and S.gh then
+            F("RequestGhostMode")
+            F("RequestGhostMode", true)
+        end
+    end)
+end
+
+local function makeButton(text, cb)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -4, 0, 22)
+    b.BackgroundColor3 = Color3.fromRGB(45, 70, 115)
+    b.Text = text
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 9
+    b.Parent = scroll
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 5)
+    b.MouseButton1Click:Connect(function() pcall(cb) end)
+end
+
+local function makeHold(text, key)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -4, 0, 22)
+    b.BackgroundColor3 = Color3.fromRGB(45, 70, 115)
+    b.Text = text
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 9
+    b.Parent = scroll
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 5)
+    b.MouseButton1Down:Connect(function() S[key] = true end)
+    b.MouseButton1Up:Connect(function() S[key] = false end)
+    b.MouseLeave:Connect(function() S[key] = false end)
+end
+
+-- Toggles
+makeToggle("TỐC ĐỘ", "sp")
+makeToggle("NHẢY CAO", "jm")
+makeToggle("BAY", "fl")
+makeToggle("XUYÊN TƯỜNG", "nc")
+makeToggle("TÀNG HÌNH", "gh")
+makeToggle("HÚT XU (ĐỨNG YÊN)", "fm")
+makeToggle("ESP", "es")
+makeToggle("FULLBRIGHT", "lg")
+
+-- Giữ để bay lên / xuống
+makeHold("BAY LÊN (GIỮ)", "up")
+makeHold("BAY XUỐNG (GIỮ)", "dn")
+
+-- Nút hành động
+makeButton("GHOST MODE", function()
+    F("RequestGhostMode")
+    F("RequestGhostMode", true)
+    S.gh = true
+end)
+makeButton("QUAY", function() F("SpinWheel") end)
+makeButton("NHẬN THƯỞNG", function()
+    F("ClaimLeaveReward")
+    F("ClaimCombinedReward")
+end)
+makeButton("HỦY RAGDOLL", function()
+    F("ToggleRagdoll", false)
+    local c = LP.Character
+    local h = c and c:FindFirstChildOfClass("Humanoid")
+    if h then
+        h.PlatformStand = false
+        h:ChangeState(Enum.HumanoidStateType.GettingUp)
+    end
+end)
+
+local flyBV, nocBV
+local coins = {}
+local lastScan = 0
+local lastClaim = 0
+
+-- Quét danh sách xu nền
+task.spawn(function()
+    while task.wait(2.5) do
+        if S.fm then
+            local list = {}
+            pcall(function()
+                for _, d in ipairs(WS:GetDescendants()) do
+                    if d:IsA("BasePart") then
+                        local n = d.Name:lower()
+                        if n:find("coin") or n:find("xu") or n:find("pickup") or n:find("money") then
+                            table.insert(list, d)
+                            if #list >= 120 then break end
+                        end
+                    end
+                end
+            end)
+            coins = list
+        else
+            coins = {}
+        end
+    end
+end)
+
+-- Vật lý chính (Heartbeat)
+RunService.Heartbeat:Connect(function()
+    local c = LP.Character
+    if not c then return end
+    local h = c:FindFirstChildOfClass("Humanoid")
+    local r = c:FindFirstChild("HumanoidRootPart")
+    if not h or not r then return end
+
+    -- Speed / Jump chống ghi đè
+    if S.sp and not S.fl then
+        h.WalkSpeed = 120
+    elseif not S.fl then
+        h.WalkSpeed = 16
+    end
+    if S.jm then
+        h.UseJumpPower = true
+        h.JumpPower = 220
+    end
+
+    -- Fly mobile
+    if S.fl then
+        if not flyBV then
+            flyBV = Instance.new("BodyVelocity")
+            flyBV.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+            flyBV.Parent = r
+        end
+        h.WalkSpeed = 0
+        local dir = h.MoveDirection * 85
+        local y = 0
+        if S.up then y = 75 elseif S.dn then y = -75 end
+        flyBV.Velocity = Vector3.new(dir.X, y, dir.Z)
+    elseif flyBV then
+        flyBV:Destroy()
+        flyBV = nil
+    end
+
+    -- Noclip xuyên tường, chống rơi sàn
+    if S.nc then
+        for _, p in ipairs(c:GetDescendants()) do
+            if p:IsA("BasePart") then p.CanCollide = false end
+        end
+        if not nocBV then
+            nocBV = Instance.new("BodyVelocity")
+            nocBV.MaxForce = Vector3.new(0, 1e5, 0)
+            nocBV.Velocity = Vector3.zero
+            nocBV.Parent = r
+        end
+    elseif nocBV then
+        nocBV:Destroy()
+        nocBV = nil
+        for _, p in ipairs(c:GetDescendants()) do
+            if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
+                p.CanCollide = true
+            end
+        end
+    end
+
+    -- Tàng hình client
+    if S.gh then
+        for _, p in ipairs(c:GetDescendants()) do
+            if p:IsA("BasePart") then
+                p.Transparency = 1
+                p.LocalTransparencyModifier = 1
+            elseif p:IsA("Decal") or p:IsA("Texture") then
+                p.Transparency = 1
+            end
+        end
+    end
+
+    -- HÚT XU VỀ NGƯỜI (KHÔNG DỊCH CHUYỂN NHÂN VẬT)
+    if S.fm then
+        local pos = r.Position
+        for i = #coins, 1, -1 do
+            local cn = coins[i]
+            if not cn or not cn.Parent or not cn:IsA("BasePart") then
+                table.remove(coins, i)
+            else
+                local dist = (cn.Position - pos).Magnitude
+                if dist <= 450 then
+                    pcall(function()
+                        cn.Anchored = false
+                        cn.CanCollide = false
+                        cn.CFrame = r.CFrame
+                    end)
+                end
+            end
+        end
+
+        local now = os.clock()
+        if now - lastClaim > 4 then
+            lastClaim = now
+            F("ClaimLeaveReward")
+            F("ClaimCombinedReward")
+        end
+    end
+end)
+
+-- Vòng lặp phụ: ESP, FullBright
+task.spawn(function()
+    while task.wait(0.25) do
+        pcall(function()
+            if S.es then
+                for _, pl in ipairs(Players:GetPlayers()) do
+                    if pl ~= LP and pl.Character and not pl.Character:FindFirstChild("NH_ESP") then
+                        local e = Instance.new("Highlight")
+                        e.Name = "NH_ESP"
+                        e.FillColor = Color3.fromRGB(255, 0, 0)
+                        e.OutlineColor = Color3.fromRGB(255, 255, 0)
+                        e.Parent = pl.Character
+                    end
+                end
+            end
+
+            if S.lg then
+                Lighting.Brightness = 2
+                Lighting.ClockTime = 14
+                Lighting.FogEnd = 1e5
+            end
+        end)
+    end
+end)
